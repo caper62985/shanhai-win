@@ -1,0 +1,123 @@
+name: shanhai-windows-x64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shanhai-windows-x64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - name: Checkout build recipe
+        uses: actions/checkout@v4
+
+      - name: Enable Visual Studio C++ toolchain
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Clone pinned FlClash source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git clone https://github.com/chen08209/FlClash.git app
+          cd app
+          git checkout 3bd22c49e67c1ae805a6278d102bd317435ad844
+          git submodule update --init --recursive
+          echo "FLCLASH_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Apply Shanhai Flutter overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/caper62985/shanhai-build.git shanhai-build
+          cp -rv shanhai-build/overlay/. app/
+          mkdir -p app/assets
+          cp app/android/app/src/main/res/mipmap-xxxhdpi/shanhai_launcher.webp app/assets/shanhai_logo.webp
+          python -m pip install --quiet pyyaml
+          cd app
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import yaml
+
+          path = Path("pubspec.yaml")
+          data = yaml.safe_load(path.read_text())
+          data["version"] = "2026.12.28+2026140423"
+          flutter = data.setdefault("flutter", {})
+          assets = flutter.setdefault("assets", [])
+          if "assets/shanhai_logo.webp" not in assets:
+              assets.append("assets/shanhai_logo.webp")
+          path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+
+          # Use the Shanhai product name in the generated Windows executable.
+          cmake = Path("windows/CMakeLists.txt")
+          if cmake.exists():
+              source = cmake.read_text(encoding="utf-8")
+              source = re.sub(r'set\\(BINARY_NAME\\s+"[^"]+"\\)', 'set(BINARY_NAME "shanhai")', source, count=1)
+              cmake.write_text(source, encoding="utf-8")
+          PY
+
+      - name: Install Go toolchain for Tailscale
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.3"
+          check-latest: true
+
+      - name: Install Rust toolchains for Windows native core
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal --target x86_64-pc-windows-msvc
+          rustup toolchain install 1.99.0 --profile minimal --target x86_64-pc-windows-msvc
+          rustup default 1.100.0
+          go version
+          rustc +1.100.0 --version
+          rustc +1.99.0 --version
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+
+      - name: Resolve Flutter dependencies and native build hooks
+        working-directory: app
+        shell: bash
+        run: flutter pub get
+
+      - name: Build Shanhai Windows x64
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter config --enable-windows-desktop
+          flutter build windows --release --build-name 2026.12.28 --build-number 2026140423 --verbose
+          mkdir -p dist
+          cp -R build/windows/x64/runner/Release dist/Shanhai-Windows-x64
+          test -s dist/Shanhai-Windows-x64/shanhai.exe
+          powershell -NoProfile -Command '$p = "dist/Shanhai-Windows-x64/shanhai.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/Shanhai-Windows-x64/*" -DestinationPath "dist/Shanhai-Windows-x64-2026.12.28.zip" -Force'
+          powershell -NoProfile -Command 'Get-FileHash "dist/Shanhai-Windows-x64-2026.12.28.zip" -Algorithm SHA256 | Format-List | Out-File "dist/SHA256SUMS.txt"'
+
+      - name: Upload Windows x64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shanhai-Windows-x64-2026.12.28
+          path: |
+            app/dist/Shanhai-Windows-x64-2026.12.28.zip
+            app/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
