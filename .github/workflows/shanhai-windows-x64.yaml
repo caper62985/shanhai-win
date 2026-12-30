@@ -58,16 +58,8 @@ jobs:
           from pathlib import Path
           path = Path("app/lib/common/path.dart")
           source = path.read_text(encoding="utf-8")
-          old = """  static Future<Directory> Function() supportDirectory =
-          getApplicationSupportDirectory;"""
-          new = """  static Future<Directory> Function() supportDirectory =
-          system.isWindows ? _portableSupportDirectory : getApplicationSupportDirectory;
-
-  static Future<Directory> _portableSupportDirectory() async {
-    final directory = Directory(join(dirname(Platform.resolvedExecutable), 'data'));
-    await directory.create(recursive: true);
-    return directory;
-  }"""
+          old = "  static Future<Directory> Function() supportDirectory =\\n      getApplicationSupportDirectory;"
+          new = "  static Future<Directory> Function() supportDirectory =\\n      system.isWindows ? _portableSupportDirectory : getApplicationSupportDirectory;\\n\\n  static Future<Directory> _portableSupportDirectory() async {\\n    final directory = Directory(join(dirname(Platform.resolvedExecutable), 'data'));\\n    await directory.create(recursive: true);\\n    return directory;\\n  }"
           if old not in source:
               raise SystemExit("Could not locate AppPath.supportDirectory in pinned FlClash source")
           path.write_text(source.replace(old, new, 1), encoding="utf-8")
