@@ -6,11 +6,11 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: shanhai-windows-x64-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   windows-x64:
@@ -38,6 +38,15 @@ jobs:
           git submodule update --init --recursive
           echo "FLCLASH_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
+      - name: Install NASM for BoringSSL native build
+        shell: pwsh
+        run: |
+          choco install nasm --yes --no-progress
+          $nasm = Get-ChildItem "C:\Program Files" -Filter nasm.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $nasm) { throw "NASM executable was not found after installation." }
+          $nasm.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & $nasm.FullName --version
+
       - name: Apply Shanhai Flutter overlay
         shell: bash
         run: |
@@ -55,7 +64,9 @@ jobs:
 
           path = Path("pubspec.yaml")
           data = yaml.safe_load(path.read_text())
-          data["version"] = "2026.12.28+2026140423"
+          data["version"] = "1.0.0+2027010101"
+          dependencies = data.setdefault("dependencies", {})
+          dependencies.setdefault("flutter_secure_storage", "^9.2.4")
           flutter = data.setdefault("flutter", {})
           assets = flutter.setdefault("assets", [])
           if "assets/shanhai_logo.webp" not in assets:
@@ -66,7 +77,7 @@ jobs:
           cmake = Path("windows/CMakeLists.txt")
           if cmake.exists():
               source = cmake.read_text(encoding="utf-8")
-              source = re.sub(r'set\(BINARY_NAME\s+"[^"]+"\)', 'set(BINARY_NAME "shanhai")', source, count=1)
+              source = re.sub(r'set\(BINARY_NAME\s+"[^"]+"\)', 'set(BINARY_NAME "yunji")', source, count=1)
               cmake.write_text(source, encoding="utf-8")
           PY
 
@@ -104,13 +115,34 @@ jobs:
         run: |
           set -euo pipefail
           flutter config --enable-windows-desktop
-          flutter build windows --release --build-name 2026.12.28 --build-number 2026140423 --verbose
+          flutter build windows --release --build-name 1.0.0 --build-number 2027010101 --verbose
           mkdir -p dist
-          cp -R build/windows/x64/runner/Release dist/Shanhai-Windows-x64
-          test -s dist/Shanhai-Windows-x64/shanhai.exe
+          cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
+          test -s dist/Shanhai-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/Shanhai-Windows-x64/shanhai.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/Shanhai-Windows-x64/*" -DestinationPath "dist/Shanhai-Windows-x64-2026.12.28.zip" -Force'
-          powershell -NoProfile -Command 'Get-FileHash "dist/Shanhai-Windows-x64-2026.12.28.zip" -Algorithm SHA256 | Format-List | Out-File "dist/SHA256SUMS.txt"'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/Shanhai-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.0-build-2027010101.zip" -Force'
+          powershell -NoProfile -Command 'Get-FileHash "dist/YUNJI-724120-Windows-x64-1.0.0-build-2027010101.zip" -Algorithm SHA256 | Format-List | Out-File "dist/SHA256SUMS.txt"'
+
+
+      - name: Verify and publish public Windows Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v1.0.0"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.0.0-build-2027010101.zip"
+          test -s "$zip"
+          test -s app/dist/SHA256SUMS.txt
+          grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; refusing to overwrite a published version."
+            exit 1
+          fi
+          gh release create "$tag" "$zip" app/dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --title "云际 Windows 1.0.0" \
+            --notes "云际 Windows x64 免安装便携版。解压后运行 yunji.exe。首次启动可能需要 Windows 防火墙或网络权限确认。"
 
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
