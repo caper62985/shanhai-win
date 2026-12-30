@@ -66,7 +66,7 @@ jobs:
           data = yaml.safe_load(path.read_text())
           data["version"] = "1.0.0+2027010101"
           dependencies = data.setdefault("dependencies", {})
-          dependencies.setdefault("flutter_secure_storage", "^9.2.4")
+          dependencies["flutter_secure_storage"] = "^11.2.0"
           flutter = data.setdefault("flutter", {})
           assets = flutter.setdefault("assets", [])
           if "assets/shanhai_logo.webp" not in assets:
@@ -118,10 +118,10 @@ jobs:
           flutter build windows --release --build-name 1.0.0 --build-number 2027010101 --verbose
           mkdir -p dist
           cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
-          test -s dist/Shanhai-Windows-x64/yunji.exe
-          powershell -NoProfile -Command '$p = "dist/Shanhai-Windows-x64/shanhai.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/Shanhai-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.0-build-2027010101.zip" -Force'
-          powershell -NoProfile -Command 'Get-FileHash "dist/YUNJI-724120-Windows-x64-1.0.0-build-2027010101.zip" -Algorithm SHA256 | Format-List | Out-File "dist/SHA256SUMS.txt"'
+          test -s dist/YUNJI-Windows-x64/yunji.exe
+          powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.0-build-2027010101.zip" -Force'
+          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.0-build-2027010101.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -147,9 +147,9 @@ jobs:
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
-          name: Shanhai-Windows-x64-2026.12.28
+          name: YUNJI-724120-Windows-x64-1.0.0-build-2027010101
           path: |
-            app/dist/Shanhai-Windows-x64-2026.12.28.zip
+            app/dist/YUNJI-724120-Windows-x64-1.0.0-build-2027010101.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
