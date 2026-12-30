@@ -53,6 +53,26 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/caper62985/shanhai-build.git shanhai-build
           cp -rv shanhai-build/overlay/. app/
+          # Keep Windows user data beside the portable executable, not under AppData.
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("app/lib/common/path.dart")
+          source = path.read_text(encoding="utf-8")
+          old = """  static Future<Directory> Function() supportDirectory =
+          getApplicationSupportDirectory;"""
+          new = """  static Future<Directory> Function() supportDirectory =
+          system.isWindows ? _portableSupportDirectory : getApplicationSupportDirectory;
+
+  static Future<Directory> _portableSupportDirectory() async {
+    final directory = Directory(join(dirname(Platform.resolvedExecutable), 'data'));
+    await directory.create(recursive: true);
+    return directory;
+  }"""
+          if old not in source:
+              raise SystemExit("Could not locate AppPath.supportDirectory in pinned FlClash source")
+          path.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Windows portable data directory: <exe folder>/data")
+          PY
           mkdir -p app/assets
           cp app/android/app/src/main/res/mipmap-xxxhdpi/shanhai_launcher.webp app/assets/shanhai_logo.webp
           python -m pip install --quiet pyyaml
