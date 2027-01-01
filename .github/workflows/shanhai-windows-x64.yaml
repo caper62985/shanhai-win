@@ -54,6 +54,22 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/caper62985/shanhai-build.git shanhai-build
           cp -rv shanhai-build/overlay/. app/
+          # The upstream native Rust hook validates targets against this file.
+          # Add Windows MSVC while retaining Android/Linux targets used by shared sources.
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("app/plugins/native/rust/rust-toolchain.toml")
+          if not path.is_file():
+              raise SystemExit(f"Missing native Rust toolchain file: {path}")
+          source = path.read_text(encoding="utf-8")
+          target = '"x86_64-pc-windows-msvc"'
+          if target not in source:
+              source = source.replace('targets = [', 'targets = ["x86_64-pc-windows-msvc", ', 1)
+          if target not in source:
+              raise SystemExit("Failed to add Windows MSVC target to native Rust toolchain")
+          path.write_text(source, encoding="utf-8")
+          print("Enabled native Rust target x86_64-pc-windows-msvc")
+          PY
           # Keep Windows user data beside the portable executable, not under AppData.
           python - <<'PY'
           from pathlib import Path
@@ -149,7 +165,7 @@ jobs:
 
           path = Path("pubspec.yaml")
           data = yaml.safe_load(path.read_text())
-          data["version"] = "1.0.7+2027010108"
+          data["version"] = "1.0.8+2027010113"
           dependencies = data.setdefault("dependencies", {})
           dependencies["flutter_secure_storage"] = "^11.2.0"
           flutter = data.setdefault("flutter", {})
@@ -288,13 +304,13 @@ jobs:
         run: |
           set -euo pipefail
           flutter config --enable-windows-desktop
-          flutter build windows --release --build-name 1.0.7 --build-number 2027010108 --verbose
+          flutter build windows --release --build-name 1.0.8 --build-number 2027010113 --verbose
           mkdir -p dist
           cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.7-build-2027010108.zip" -Force'
-          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.7-build-2027010108.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.8-build-2027010113.zip" -Force'
+          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.8-build-2027010113.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -303,7 +319,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.0.7"
+          tag="v1.0.8"
           zip="app/dist/YUNJI-724120-Windows-x64-1.0.7-build-2027010108.zip"
           test -s "$zip"
           test -s app/dist/SHA256SUMS.txt
