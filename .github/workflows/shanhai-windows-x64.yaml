@@ -172,27 +172,27 @@ jobs:
 
           navigation = Path("lib/views/navigation.dart")
           nav = navigation.read_text(encoding="utf-8")
-          nav_anchor = "    return [\\n      NavigationItem("
+          nav_anchor = "    return [\n      NavigationItem("
           if nav_anchor not in nav:
               raise SystemExit("Could not locate navigation item list")
-          nav = nav.replace(nav_anchor, "    final items = <NavigationItem>[\\n      NavigationItem(", 1)
-          nav_tail = "    ];\\n  }\\n\\n  @override"
+          nav = nav.replace(nav_anchor, "    final items = <NavigationItem>[\n      NavigationItem(", 1)
+          nav_tail = "    ];\n  }\n\n  @override"
           if nav_tail not in nav:
               raise SystemExit("Could not locate end of navigation item list")
-          nav = nav.replace(nav_tail, "    ];\\n    return items.where((item) => item.label != PageLabel.tools).toList();\\n  }\\n\\n  @override", 1)
+          nav = nav.replace(nav_tail, "    ];\n    return items.where((item) => item.label != PageLabel.tools).toList();\n  }\n\n  @override", 1)
           navigation.write_text(nav, encoding="utf-8")
 
           # Do not let a Windows credential-store write failure abort a valid login.
           service = Path("lib/services/shanhai_account.dart")
           account = service.read_text(encoding="utf-8")
-          if "  final ShanhaiPanelApi _api;\\n  final ShanhaiAuthDataStorage _storage;" not in account:
+          if "  final ShanhaiPanelApi _api;\n  final ShanhaiAuthDataStorage _storage;" not in account:
               raise SystemExit("Could not locate account repository storage fields")
           account = account.replace(
-              "  final ShanhaiPanelApi _api;\\n  final ShanhaiAuthDataStorage _storage;",
-              "  final ShanhaiPanelApi _api;\\n  final ShanhaiAuthDataStorage _storage;\\n  String? _memoryAuthData;", 1)
+              "  final ShanhaiPanelApi _api;\n  final ShanhaiAuthDataStorage _storage;",
+              "  final ShanhaiPanelApi _api;\n  final ShanhaiAuthDataStorage _storage;\n  String? _memoryAuthData;", 1)
           account = account.replace(
-              "    await _storage.write(authData);\\n    return authData;",
-              "    _memoryAuthData = authData;\\n    try { await _storage.write(authData); } catch (_) {}\\n    return authData;", 1)
+              "    await _storage.write(authData);\n    return authData;",
+              "    _memoryAuthData = authData;\n    try { await _storage.write(authData); } catch (_) {}\n    return authData;", 1)
           account = account.replace(
               "  Future<String?> readAuthData() => _storage.read();",
               "  Future<String?> readAuthData() async => _memoryAuthData ?? await _storage.read();", 1)
@@ -200,7 +200,7 @@ jobs:
               "  Future<void> logout() => _storage.delete();",
               "  Future<void> logout() async { _memoryAuthData = null; try { await _storage.delete(); } catch (_) {} }", 1)
           account = account.replace(
-              "  Future<void> saveWebAuthData(String authData) =>\\n      _storage.write(authData);",
+              "  Future<void> saveWebAuthData(String authData) =>\n      _storage.write(authData);",
               "  Future<void> saveWebAuthData(String authData) async { _memoryAuthData = authData; try { await _storage.write(authData); } catch (_) {} }", 1)
           if "_memoryAuthData = authData" not in account:
               raise SystemExit("Windows login memory fallback patch did not apply")
