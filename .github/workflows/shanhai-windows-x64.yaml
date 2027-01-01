@@ -320,7 +320,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="v1.0.8"
-          zip="app/dist/YUNJI-724120-Windows-x64-1.0.7-build-2027010108.zip"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.0.8-build-2027010113.zip"
           test -s "$zip"
           test -s app/dist/SHA256SUMS.txt
           grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
@@ -338,7 +338,7 @@ jobs:
         with:
           name: YUNJI-724120-Windows-x64-1.0.7-build-2027010108
           path: |
-            app/dist/YUNJI-724120-Windows-x64-1.0.7-build-2027010108.zip
+            app/dist/YUNJI-724120-Windows-x64-1.0.8-build-2027010113.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
