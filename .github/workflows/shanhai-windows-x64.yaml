@@ -196,6 +196,8 @@ jobs:
           # Do not let a Windows credential-store write failure abort a valid login.
           service = Path("lib/services/shanhai_account.dart")
           account = service.read_text(encoding="utf-8")
+          if "https://panel.724120.xyz/api/v1/" not in account:
+              raise SystemExit("Windows Yunji login is not using panel.724120.xyz")
           if "  final ShanhaiPanelApi _api;\n  final ShanhaiAuthDataStorage _storage;" not in account:
               raise SystemExit("Could not locate account repository storage fields")
           account = account.replace(
