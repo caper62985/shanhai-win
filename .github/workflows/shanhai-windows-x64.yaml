@@ -69,7 +69,7 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import re
-          pattern = re.compile(r"Future<bool>\\s+showDisclaimer\\s*\\([^)]*\\)\\s*async\\s*\\{.*?^\\s*\\}", re.S | re.M)
+          pattern = re.compile(r"Future<bool>\s+showDisclaimer\s*\([^)]*\)\s*async\s*\{.*?^\s*\}", re.S | re.M)
           found = False
           for path in Path("app/lib").rglob("*.dart"):
               source = path.read_text(encoding="utf-8")
