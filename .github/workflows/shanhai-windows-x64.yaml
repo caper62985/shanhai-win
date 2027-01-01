@@ -27,16 +27,17 @@ jobs:
         with:
           arch: x64
 
-      - name: Clone pinned FlClash source
+      - name: Clone pinned Yunji app source (same UI as macOS)
         shell: bash
         run: |
           set -euo pipefail
           git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git clone https://github.com/chen08209/FlClash.git app
+          git clone https://github.com/caper62985/shanhai-apk.git app
           cd app
-          git checkout 3bd22c49e67c1ae805a6278d102bd317435ad844
+          git fetch --depth 1 origin 677d9945d62cbd6bd36c9a99a71c7c37ead99930
+          git checkout 677d9945d62cbd6bd36c9a99a71c7c37ead99930
           git submodule update --init --recursive
-          echo "FLCLASH_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Install NASM for BoringSSL native build
         shell: pwsh
@@ -137,7 +138,7 @@ jobs:
 
           path = Path("pubspec.yaml")
           data = yaml.safe_load(path.read_text())
-          data["version"] = "1.0.1+2027010102"
+          data["version"] = "1.0.4+2027010105"
           dependencies = data.setdefault("dependencies", {})
           dependencies["flutter_secure_storage"] = "^11.2.0"
           flutter = data.setdefault("flutter", {})
@@ -152,6 +153,85 @@ jobs:
               source = cmake.read_text(encoding="utf-8")
               source = re.sub(r'set\(BINARY_NAME\s+"[^"]+"\)', 'set(BINARY_NAME "yunji")', source, count=1)
               cmake.write_text(source, encoding="utf-8")
+          PY
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          # Match the macOS branding behavior and remove duplicate 我的 navigation.
+          tray = Path("lib/common/tray.dart")
+          tray_source = tray.read_text(encoding="utf-8")
+          old_label = "label: group.name,"
+          new_label = "label: group.name.replaceAll('山海', '云际').replaceAll('FlClash', '云际'),"
+          if old_label not in tray_source:
+              raise SystemExit("Could not locate tray group label")
+          tray_source = tray_source.replace(old_label, new_label, 1)
+          tray_source = tray_source.replace("appTitle(developerBuild: true)", "'云际'", 1)
+          tray_source = tray_source.replace("            : appName,", "            : '云际',", 1)
+          tray.write_text(tray_source, encoding="utf-8")
+
+          navigation = Path("lib/views/navigation.dart")
+          nav = navigation.read_text(encoding="utf-8")
+          nav_anchor = "    return [\\n      NavigationItem("
+          if nav_anchor not in nav:
+              raise SystemExit("Could not locate navigation item list")
+          nav = nav.replace(nav_anchor, "    final items = <NavigationItem>[\\n      NavigationItem(", 1)
+          nav_tail = "    ];\\n  }\\n\\n  @override"
+          if nav_tail not in nav:
+              raise SystemExit("Could not locate end of navigation item list")
+          nav = nav.replace(nav_tail, "    ];\\n    return items.where((item) => item.label != PageLabel.tools).toList();\\n  }\\n\\n  @override", 1)
+          navigation.write_text(nav, encoding="utf-8")
+
+          # Do not let a Windows credential-store write failure abort a valid login.
+          service = Path("lib/services/shanhai_account.dart")
+          account = service.read_text(encoding="utf-8")
+          if "  final ShanhaiPanelApi _api;\\n  final ShanhaiAuthDataStorage _storage;" not in account:
+              raise SystemExit("Could not locate account repository storage fields")
+          account = account.replace(
+              "  final ShanhaiPanelApi _api;\\n  final ShanhaiAuthDataStorage _storage;",
+              "  final ShanhaiPanelApi _api;\\n  final ShanhaiAuthDataStorage _storage;\\n  String? _memoryAuthData;", 1)
+          account = account.replace(
+              "    await _storage.write(authData);\\n    return authData;",
+              "    _memoryAuthData = authData;\\n    try { await _storage.write(authData); } catch (_) {}\\n    return authData;", 1)
+          account = account.replace(
+              "  Future<String?> readAuthData() => _storage.read();",
+              "  Future<String?> readAuthData() async => _memoryAuthData ?? await _storage.read();", 1)
+          account = account.replace(
+              "  Future<void> logout() => _storage.delete();",
+              "  Future<void> logout() async { _memoryAuthData = null; try { await _storage.delete(); } catch (_) {} }", 1)
+          account = account.replace(
+              "  Future<void> saveWebAuthData(String authData) =>\\n      _storage.write(authData);",
+              "  Future<void> saveWebAuthData(String authData) async { _memoryAuthData = authData; try { await _storage.write(authData); } catch (_) {} }", 1)
+          if "_memoryAuthData = authData" not in account:
+              raise SystemExit("Windows login memory fallback patch did not apply")
+          service.write_text(account, encoding="utf-8")
+
+          # Verify that this is the Yunji About page and startup disclaimer is disabled.
+          about = Path("lib/views/about.dart").read_text(encoding="utf-8")
+          if "关于云际" not in about or "FlClash" in about:
+              raise SystemExit("About page is not the Yunji version")
+          bootstrap = Path("lib/bootstrap.dart").read_text(encoding="utf-8")
+          if "Future<void> _handlerDisclaimer() async {}" not in bootstrap:
+              raise SystemExit("Startup disclaimer gate is not disabled in Yunji source")
+
+          # Replace Windows shell title and executable metadata.
+          main = Path("windows/runner/main.cpp")
+          main_source = main.read_text(encoding="utf-8")
+          if 'window.Create(L"FlClash"' not in main_source:
+              raise SystemExit("Could not locate Windows window title")
+          main.write_text(main_source.replace('window.Create(L"FlClash"', 'window.Create(L"云际"', 1), encoding="utf-8")
+          rc = Path("windows/runner/Runner.rc")
+          rc_source = rc.read_text(encoding="utf-8")
+          for old, new in {
+              '"com.follow"': '"Yunji"',
+              '"FlClash"': '"云际"',
+              '"clash"': '"yunji"',
+              '"FlClash.exe"': '"yunji.exe"',
+              'Copyright (C) 2025 com.follow. All rights reserved.': 'Copyright (C) 2027 Yunji.',
+          }.items():
+              rc_source = rc_source.replace(old, new)
+          rc.write_text(rc_source, encoding="utf-8")
+          print("Applied macOS-matching Yunji UI, login fallback, About, tray and Windows shell branding.")
           PY
 
       - name: Install Go toolchain for Tailscale
@@ -188,13 +268,13 @@ jobs:
         run: |
           set -euo pipefail
           flutter config --enable-windows-desktop
-          flutter build windows --release --build-name 1.0.3 --build-number 2027010104 --verbose
+          flutter build windows --release --build-name 1.0.4 --build-number 2027010105 --verbose
           mkdir -p dist
           cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.3-build-2027010104.zip" -Force'
-          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.3-build-2027010104.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.4-build-2027010105.zip" -Force'
+          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.4-build-2027010105.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -203,8 +283,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.0.3"
-          zip="app/dist/YUNJI-724120-Windows-x64-1.0.3-build-2027010104.zip"
+          tag="v1.0.4"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.0.4-build-2027010105.zip"
           test -s "$zip"
           test -s app/dist/SHA256SUMS.txt
           grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
@@ -214,15 +294,15 @@ jobs:
           fi
           gh release create "$tag" "$zip" app/dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "云际 Windows 1.0.3" \
+            --title "云际 Windows 1.0.4" \
             --notes "云际 Windows x64 免安装便携版。解压后运行 yunji.exe。首次启动可能需要 Windows 防火墙或网络权限确认。"
 
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
-          name: YUNJI-724120-Windows-x64-1.0.3-build-2027010104
+          name: YUNJI-724120-Windows-x64-1.0.4-build-2027010105
           path: |
-            app/dist/YUNJI-724120-Windows-x64-1.0.3-build-2027010104.zip
+            app/dist/YUNJI-724120-Windows-x64-1.0.4-build-2027010105.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
