@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: shanhai-windows-x64-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   windows-x64:
@@ -85,22 +85,33 @@ jobs:
               print("No showDisclaimer method found in this upstream revision; continuing without blocking the build.")
           PY
           mkdir -p app/assets/images
-          # The brand artwork is shipped in the build overlay; the upstream
-          # FlClash source does not contain assets/images/yunji-brand.jpg.
-          cp shanhai-build/overlay/android/app/src/main/res/drawable-nodpi/shanhai_brand_logo.jpg app/assets/images/yunji-brand.jpg
+          test -s app/assets/images/yunji-logo.svg
+          npm install --prefix "$RUNNER_TEMP/yunji-brand-tools" sharp --no-audit --no-fund
+          NODE_PATH="$RUNNER_TEMP/yunji-brand-tools/node_modules" node - <<'JS'
+          const sharp = require("sharp");
+          (async () => {
+            const svg = "app/assets/images/yunji-logo.svg";
+            await sharp(svg).resize(1024, 1024, { fit: "contain" }).png()
+              .toFile("app/assets/images/yunji-brand.png");
+            await sharp(svg).resize(1024, 1024, { fit: "contain" })
+              .flatten({ background: "#1C1E1C" }).jpeg({ quality: 96 })
+              .toFile("app/assets/images/yunji-brand.jpg");
+          })().catch(error => { console.error(error); process.exit(1); });
+          JS
           cp app/assets/images/yunji-brand.jpg app/assets/yunji-brand.jpg
           python -m pip install --quiet pyyaml pillow
           python - <<'PY'
           from pathlib import Path
-          from PIL import Image
-          icon = Path("app/assets/images/yunji-brand.jpg")
+          from PIL import Image, ImageOps
+          icon = Path("app/assets/images/yunji-brand.png")
           target = Path("app/windows/runner/resources/app_icon.ico")
           target.parent.mkdir(parents=True, exist_ok=True)
-          with Image.open(icon).convert("RGBA") as image:
+          with Image.open(icon).convert("RGBA") as source:
+              image = ImageOps.contain(source, (1024, 1024), method=Image.Resampling.LANCZOS)
               image.save(target, format="ICO", sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
           if not target.is_file() or target.stat().st_size < 4096:
               raise SystemExit("Yunji Windows application icon was not generated")
-          print(f"Replaced Windows executable icon with Yunji brand: {target.stat().st_size} bytes")
+          print(f"Replaced Windows executable icon from Yunji SVG: {target.stat().st_size} bytes")
           PY
           cd app
           python - <<'PY'
