@@ -214,6 +214,13 @@ jobs:
           if "Future<void> _handlerDisclaimer() async {}" not in bootstrap:
               raise SystemExit("Startup disclaimer gate is not disabled in Yunji source")
 
+          # User-visible app identity; retain internal helper/pipe names for data compatibility.
+          constant = Path("lib/common/constant.dart")
+          constant_source = constant.read_text(encoding="utf-8")
+          if "const appName = 'FlClash';" not in constant_source:
+              raise SystemExit("Could not locate user-visible appName constant")
+          constant.write_text(constant_source.replace("const appName = 'FlClash';", "const appName = '云际';", 1), encoding="utf-8")
+
           # Replace Windows shell title and executable metadata.
           main = Path("windows/runner/main.cpp")
           main_source = main.read_text(encoding="utf-8")
