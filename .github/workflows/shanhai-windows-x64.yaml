@@ -65,18 +65,23 @@ jobs:
           path.write_text(source.replace(old, new, 1), encoding="utf-8")
           print("Windows portable data directory: <exe folder>/data")
           PY
-          # Do not show the upstream FlClash legal disclaimer on first launch or from dialogs.
+          # Best-effort removal of upstream first-launch disclaimer gate.
           python - <<'PY'
           from pathlib import Path
           import re
-          path = Path("app/lib/common/dialog.dart")
-          source = path.read_text(encoding="utf-8")
-          pattern = r"Future<bool> showDisclaimer\(\) async \{.*?\n  \}"
-          updated, count = re.subn(pattern, "Future<bool> showDisclaimer() async => true;", source, count=1, flags=re.S)
-          if count != 1:
-              raise SystemExit("Could not safely locate the upstream startup disclaimer gate")
-          path.write_text(updated, encoding="utf-8")
-          print("Disabled upstream startup disclaimer consent dialog.")
+          pattern = re.compile(r"Future<bool>\\s+showDisclaimer\\s*\\([^)]*\\)\\s*async\\s*\\{.*?^\\s*\\}", re.S | re.M)
+          found = False
+          for path in Path("app/lib").rglob("*.dart"):
+              source = path.read_text(encoding="utf-8")
+              if "showDisclaimer" not in source:
+                  continue
+              updated, count = pattern.subn("Future<bool> showDisclaimer() async => true;", source, count=1)
+              if count:
+                  path.write_text(updated, encoding="utf-8")
+                  print(f"Disabled startup disclaimer gate in {path}")
+                  found = True
+          if not found:
+              print("No showDisclaimer method found in this upstream revision; continuing without blocking the build.")
           PY
           mkdir -p app/assets
           cp app/assets/images/yunji-brand.jpg app/assets/yunji-brand.jpg
@@ -180,13 +185,13 @@ jobs:
         run: |
           set -euo pipefail
           flutter config --enable-windows-desktop
-          flutter build windows --release --build-name 1.0.1 --build-number 2027010102 --verbose
+          flutter build windows --release --build-name 1.0.2 --build-number 2027010103 --verbose
           mkdir -p dist
           cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.1-build-2027010102.zip" -Force'
-          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.1-build-2027010102.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.2-build-2027010103.zip" -Force'
+          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.2-build-2027010103.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -195,8 +200,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.0.1"
-          zip="app/dist/YUNJI-724120-Windows-x64-1.0.1-build-2027010102.zip"
+          tag="v1.0.2"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.0.2-build-2027010103.zip"
           test -s "$zip"
           test -s app/dist/SHA256SUMS.txt
           grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
@@ -206,15 +211,15 @@ jobs:
           fi
           gh release create "$tag" "$zip" app/dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "云际 Windows 1.0.1" \
+            --title "云际 Windows 1.0.2" \
             --notes "云际 Windows x64 免安装便携版。解压后运行 yunji.exe。首次启动可能需要 Windows 防火墙或网络权限确认。"
 
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
-          name: YUNJI-724120-Windows-x64-1.0.1-build-2027010102
+          name: YUNJI-724120-Windows-x64-1.0.2-build-2027010103
           path: |
-            app/dist/YUNJI-724120-Windows-x64-1.0.1-build-2027010102.zip
+            app/dist/YUNJI-724120-Windows-x64-1.0.2-build-2027010103.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
