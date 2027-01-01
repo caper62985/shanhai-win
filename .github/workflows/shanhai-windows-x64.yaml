@@ -83,7 +83,10 @@ jobs:
           if not found:
               print("No showDisclaimer method found in this upstream revision; continuing without blocking the build.")
           PY
-          mkdir -p app/assets
+          mkdir -p app/assets/images
+          # The brand artwork is shipped in the build overlay; the upstream
+          # FlClash source does not contain assets/images/yunji-brand.jpg.
+          cp shanhai-build/overlay/android/app/src/main/res/drawable-nodpi/shanhai_brand_logo.jpg app/assets/images/yunji-brand.jpg
           cp app/assets/images/yunji-brand.jpg app/assets/yunji-brand.jpg
           python -m pip install --quiet pyyaml pillow
           python - <<'PY'
@@ -185,13 +188,13 @@ jobs:
         run: |
           set -euo pipefail
           flutter config --enable-windows-desktop
-          flutter build windows --release --build-name 1.0.2 --build-number 2027010103 --verbose
+          flutter build windows --release --build-name 1.0.3 --build-number 2027010104 --verbose
           mkdir -p dist
           cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.2-build-2027010103.zip" -Force'
-          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.2-build-2027010103.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.3-build-2027010104.zip" -Force'
+          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.3-build-2027010104.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -200,8 +203,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.0.2"
-          zip="app/dist/YUNJI-724120-Windows-x64-1.0.2-build-2027010103.zip"
+          tag="v1.0.3"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.0.3-build-2027010104.zip"
           test -s "$zip"
           test -s app/dist/SHA256SUMS.txt
           grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
@@ -211,15 +214,15 @@ jobs:
           fi
           gh release create "$tag" "$zip" app/dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "云际 Windows 1.0.2" \
+            --title "云际 Windows 1.0.3" \
             --notes "云际 Windows x64 免安装便携版。解压后运行 yunji.exe。首次启动可能需要 Windows 防火墙或网络权限确认。"
 
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
-          name: YUNJI-724120-Windows-x64-1.0.2-build-2027010103
+          name: YUNJI-724120-Windows-x64-1.0.3-build-2027010104
           path: |
-            app/dist/YUNJI-724120-Windows-x64-1.0.2-build-2027010103.zip
+            app/dist/YUNJI-724120-Windows-x64-1.0.3-build-2027010104.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
