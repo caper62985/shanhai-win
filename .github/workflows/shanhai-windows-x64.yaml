@@ -71,7 +71,7 @@ jobs:
           import re
           path = Path("app/lib/common/dialog.dart")
           source = path.read_text(encoding="utf-8")
-          pattern = r"Future<bool> showDisclaimer\\(\\) async \\{.*?\\n  \\}"
+          pattern = r"Future<bool> showDisclaimer\(\) async \{.*?\n  \}"
           updated, count = re.subn(pattern, "Future<bool> showDisclaimer() async => true;", source, count=1, flags=re.S)
           if count != 1:
               raise SystemExit("Could not safely locate the upstream startup disclaimer gate")
