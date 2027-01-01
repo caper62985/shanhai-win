@@ -110,9 +110,26 @@ jobs:
                           sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
           print("Replaced upstream FlClash app/splash icon with Yunji artwork.")
 
+          # Replace all four Windows tray status icons as well.
+          tray = Path("assets/images/tray/windows")
+          tray.mkdir(parents=True, exist_ok=True)
+          for index in range(1, 5):
+              square.save(tray / f"status_{index}.ico", format="ICO",
+                          sizes=[(16,16),(24,24),(32,32),(48,48)])
+          # Remove upstream product naming from translated UI strings only.
+          for root in (Path("lib/l10n"), Path("assets/arb")):
+              if root.exists():
+                  for file in root.rglob("*"):
+                      if file.is_file() and file.suffix.lower() in {".dart", ".arb", ".json", ".xml"}:
+                          text = file.read_text(encoding="utf-8")
+                          updated = text.replace("FlClash", "云际").replace("FLCLASH", "云际")
+                          if updated != text:
+                              file.write_text(updated, encoding="utf-8")
+          print("Replaced upstream Windows tray icons and visible FlClash UI strings.")
+
           path = Path("pubspec.yaml")
           data = yaml.safe_load(path.read_text())
-          data["version"] = "1.0.0+2027010101"
+          data["version"] = "1.0.1+2027010102"
           dependencies = data.setdefault("dependencies", {})
           dependencies["flutter_secure_storage"] = "^11.2.0"
           flutter = data.setdefault("flutter", {})
