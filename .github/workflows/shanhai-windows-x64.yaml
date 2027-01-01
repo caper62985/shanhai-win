@@ -65,6 +65,19 @@ jobs:
           path.write_text(source.replace(old, new, 1), encoding="utf-8")
           print("Windows portable data directory: <exe folder>/data")
           PY
+          # Do not show the upstream FlClash legal disclaimer on first launch or from dialogs.
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("app/lib/common/dialog.dart")
+          source = path.read_text(encoding="utf-8")
+          pattern = r"Future<bool> showDisclaimer\\(\\) async \\{.*?\\n  \\}"
+          updated, count = re.subn(pattern, "Future<bool> showDisclaimer() async => true;", source, count=1, flags=re.S)
+          if count != 1:
+              raise SystemExit("Could not safely locate the upstream startup disclaimer gate")
+          path.write_text(updated, encoding="utf-8")
+          print("Disabled upstream startup disclaimer consent dialog.")
+          PY
           mkdir -p app/assets
           cp app/assets/images/yunji-brand.jpg app/assets/yunji-brand.jpg
           python -m pip install --quiet pyyaml pillow
@@ -83,8 +96,19 @@ jobs:
           cd app
           python - <<'PY'
           from pathlib import Path
+          from PIL import Image, ImageOps
           import re
           import yaml
+
+          brand = Path("assets/images/yunji-brand.jpg")
+          if not brand.is_file():
+              raise SystemExit("Yunji brand artwork is missing")
+          with Image.open(brand).convert("RGB") as source:
+              square = ImageOps.fit(source, (1024, 1024), method=Image.Resampling.LANCZOS)
+              square.save("assets/images/icon.png", format="PNG")
+              square.save("windows/runner/resources/app_icon.ico", format="ICO",
+                          sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+          print("Replaced upstream FlClash app/splash icon with Yunji artwork.")
 
           path = Path("pubspec.yaml")
           data = yaml.safe_load(path.read_text())
