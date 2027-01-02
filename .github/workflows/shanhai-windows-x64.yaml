@@ -313,7 +313,7 @@ jobs:
           activation = """
                 // Activate the profile whose subscription content was just downloaded.
                 final importedProfile = ref.read(profilesProvider).where(
-                  (profile) => profile.type == ProfileType.url && profile.url == link,
+                  (profile) => profile.url == link,
                 ).firstOrNull;
                 if (importedProfile == null) {
                   throw StateError('订阅下载完成，但没有生成本机配置。');
