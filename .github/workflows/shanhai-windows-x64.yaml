@@ -288,32 +288,31 @@ jobs:
               raise SystemExit("Windows account API must use https://panel.724120.xyz/api/v1/")
 
           direct_socket = """      } on SocketException {
-                  response = await _retryThroughRunningProxy(
-                    method,
-                    url,
-                    data: data,
-                    headers: headers,
-                  );
-                }
-              } else {"""
+                response = await _retryThroughRunningProxy(
+                  method,
+                  url,
+                  data: data,
+                  headers: headers,
+                );
+              }
+            } else {"""
           direct_with_fallback = """      } on SocketException {
-                  response = await _retryThroughRunningProxy(
-                    method,
-                    url,
-                    data: data,
-                    headers: headers,
-                  );
-                } catch (error) {
-                  // TLS handshake and other transport failures can occur before
-                  // the panel receives a request. Retry through the active proxy.
-                  response = await _retryThroughRunningProxy(
-                    method,
-                    url,
-                    data: data,
-                    headers: headers,
-                  );
-                }
-              } else {"""
+                response = await _retryThroughRunningProxy(
+                  method,
+                  url,
+                  data: data,
+                  headers: headers,
+                );
+              } catch (error) {
+                // TLS handshake failures happen before the server receives HTTP.
+                response = await _retryThroughRunningProxy(
+                  method,
+                  url,
+                  data: data,
+                  headers: headers,
+                );
+              }
+            } else {"""
           if direct_socket not in service:
               raise SystemExit("Could not locate Windows direct-first login transport")
           service = service.replace(direct_socket, direct_with_fallback, 1)
@@ -338,13 +337,13 @@ jobs:
                 label: account.subscriptionLabel,
               );
               state = ShanhaiAccountState("""
-          new_import = """      // Download and import the subscription returned by getSubscribe.
+          new_import = """      // getSubscribe supplies the URL; this call downloads and imports its content.
               await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
                 link,
                 label: account.subscriptionLabel,
               );
-              // Select the imported profile so the node page and rules page use
-              // the downloaded subscription instead of an older empty profile.
+              // Activate the downloaded profile so the node and rule pages do not
+              // remain attached to an older, empty profile.
               final importedProfile = ref.read(profilesProvider).where(
                 (profile) => profile.type == ProfileType.url && profile.url == link,
               ).firstOrNull;
@@ -358,24 +357,24 @@ jobs:
           service = service.replace(old_import, new_import, 1)
 
           old_catch = """    } catch (_) {
-                state = ShanhaiAccountState(
-                  hasStoredAuth: true,
-                  account: account,
-                  subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',
-                );
-              }"""
+              state = ShanhaiAccountState(
+                hasStoredAuth: true,
+                account: account,
+                subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',
+              );
+            }"""
           new_catch = """    } catch (error) {
-                final reason = error is DioException
-                    ? (error.response?.statusCode != null
-                        ? '服务器返回 HTTP ${error.response!.statusCode}'
-                        : '订阅下载网络失败（${error.type.name}）')
-                    : error.toString().replaceFirst('Exception: ', '');
-                state = ShanhaiAccountState(
-                  hasStoredAuth: true,
-                  account: account,
-                  subscriptionImportStatus: '订阅导入失败：${reason.isEmpty ? '未知原因' : reason}',
-                );
-              }"""
+              final reason = error is DioException
+                  ? (error.response?.statusCode != null
+                      ? '服务器返回 HTTP ${error.response!.statusCode}'
+                      : '订阅下载网络失败（${error.type.name}）')
+                  : error.toString().replaceFirst('Exception: ', '');
+              state = ShanhaiAccountState(
+                hasStoredAuth: true,
+                account: account,
+                subscriptionImportStatus: '订阅导入失败：${reason.isEmpty ? '未知原因' : reason}',
+              );
+            }"""
           if old_catch not in service:
               raise SystemExit("Could not locate subscription import error handler")
           service = service.replace(old_catch, new_catch, 1)
