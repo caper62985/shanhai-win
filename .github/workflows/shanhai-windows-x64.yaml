@@ -304,52 +304,38 @@ jobs:
               raise SystemExit("Could not locate raw Windows login transport error")
           service = service.replace(old_login_error, new_login_error, 1)
 
-          old_import = """      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
-                link,
-                label: account.subscriptionLabel,
-              );
-              state = ShanhaiAccountState("""
-          new_import = """      // getSubscribe supplies the URL; this call downloads and imports its content.
-              await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
-                link,
-                label: account.subscriptionLabel,
-              );
-              // Activate the downloaded profile so the node and rule pages do not
-              // remain attached to an older, empty profile.
-              final importedProfile = ref.read(profilesProvider).where(
-                (profile) => profile.type == ProfileType.url && profile.url == link,
-              ).firstOrNull;
-              if (importedProfile == null) {
-                throw StateError('订阅下载完成，但没有生成本机配置。');
-              }
-              ref.read(currentProfileIdProvider.notifier).value = importedProfile.id;
-              state = ShanhaiAccountState("""
-          if old_import not in service:
-              raise SystemExit("Could not locate subscription import call")
-          service = service.replace(old_import, new_import, 1)
+          import_pattern = r"(      await ref\\.read\\(profilesActionProvider\\.notifier\\)\\.importProfileFromLinkSilently\\(\\s*link,\\s*label: account\\.subscriptionLabel,\\s*\\);)"
+          import_match = re.search(import_pattern, service)
+          if not import_match:
+              raise SystemExit("Could not locate subscription import call (source layout changed)")
+          activation = """
+                // Activate the profile whose subscription content was just downloaded.
+                final importedProfile = ref.read(profilesProvider).where(
+                  (profile) => profile.type == ProfileType.url && profile.url == link,
+                ).firstOrNull;
+                if (importedProfile == null) {
+                  throw StateError('订阅下载完成，但没有生成本机配置。');
+                }
+                ref.read(currentProfileIdProvider.notifier).value = importedProfile.id;
+          """
+          service = service[:import_match.end()] + activation + service[import_match.end():]
 
-          old_catch = """    } catch (_) {
-              state = ShanhaiAccountState(
-                hasStoredAuth: true,
-                account: account,
-                subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',
-              );
-            }"""
-          new_catch = """    } catch (error) {
-              final reason = error is DioException
-                  ? (error.response?.statusCode != null
-                      ? '服务器返回 HTTP ${error.response!.statusCode}'
-                      : '订阅下载网络失败（${error.type.name}）')
-                  : error.toString().replaceFirst('Exception: ', '');
-              state = ShanhaiAccountState(
-                hasStoredAuth: true,
-                account: account,
-                subscriptionImportStatus: '订阅导入失败：${reason.isEmpty ? '未知原因' : reason}',
-              );
-            }"""
-          if old_catch not in service:
+          catch_pattern = r"    \\} catch \\(_\\) \\{\\s*state = ShanhaiAccountState\\(\\s*hasStoredAuth: true,\\s*account: account,\\s*subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',\\s*\\);\\s*\\}"
+          catch_replacement = """    } catch (error) {
+                final reason = error is DioException
+                    ? (error.response?.statusCode != null
+                        ? '服务器返回 HTTP \\${error.response!.statusCode}'
+                        : '订阅下载网络失败（\\${error.type.name}）')
+                    : error.toString().replaceFirst('Exception: ', '');
+                state = ShanhaiAccountState(
+                  hasStoredAuth: true,
+                  account: account,
+                  subscriptionImportStatus: '订阅导入失败：\\${reason.isEmpty ? '未知原因' : reason}',
+                );
+              }"""
+          service, catch_count = re.subn(catch_pattern, lambda _: catch_replacement, service, count=1)
+          if catch_count != 1:
               raise SystemExit("Could not locate subscription import error handler")
-          service = service.replace(old_catch, new_catch, 1)
           service_path.write_text(service, encoding="utf-8")
 
           rules_path = Path("lib/views/shanhai/shanhai_rules.dart")
@@ -367,11 +353,10 @@ jobs:
           login = login_path.read_text(encoding="utf-8")
           login = login.replace("'世界在指尖'", "'云外有界，连接无界。'")
           login = login.replace("'山海在指尖'", "'云外有界，连接无界。'")
-          old_heading = "const Text('云际会员与套餐', style: TextStyle(fontSize: 22)),"
-          new_heading = "const Text('云际会员与套餐', maxLines: 2, softWrap: true, style: TextStyle(fontSize: 22, height: 1.2)),"
-          if old_heading not in login:
-              raise SystemExit("Could not locate Windows login page heading")
-          login = login.replace(old_heading, new_heading, 1)
+          login = login.replace("'全天候连接，始终多一点'", "'云外有界，连接无界。'")
+          login = login.replace("'云际账号登录'", "'云际会员与套餐'")
+          # The current account screen uses Scaffold.title rather than a Text heading.
+          # Avoid failing the entire build when upstream changes this optional widget.
           old_padding = "padding: const EdgeInsets.all(20),"
           new_padding = "padding: EdgeInsets.fromLTRB(24, Platform.isWindows ? 32 : 20, 24, 20),"
           if old_padding not in login:
