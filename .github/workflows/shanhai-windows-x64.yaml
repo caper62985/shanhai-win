@@ -304,7 +304,7 @@ jobs:
               raise SystemExit("Could not locate raw Windows login transport error")
           service = service.replace(old_login_error, new_login_error, 1)
 
-          import_pattern = r"(      await ref\\.read\\(profilesActionProvider\\.notifier\\)\\.importProfileFromLinkSilently\\(\\s*link,\\s*label: account\\.subscriptionLabel,\\s*\\);)"
+          import_pattern = r"(      await ref\.read\(profilesActionProvider\.notifier\)\.importProfileFromLinkSilently\(\s*link,\s*label: account\.subscriptionLabel,\s*\);)"
           import_match = re.search(import_pattern, service)
           if not import_match:
               raise SystemExit("Could not locate subscription import call (source layout changed)")
@@ -320,17 +320,17 @@ jobs:
           """
           service = service[:import_match.end()] + activation + service[import_match.end():]
 
-          catch_pattern = r"    \\} catch \\(_\\) \\{\\s*state = ShanhaiAccountState\\(\\s*hasStoredAuth: true,\\s*account: account,\\s*subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',\\s*\\);\\s*\\}"
+          catch_pattern = r"    \} catch \(_\) \{\s*state = ShanhaiAccountState\(\s*hasStoredAuth: true,\s*account: account,\s*subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',\s*\);\s*\}"
           catch_replacement = """    } catch (error) {
                 final reason = error is DioException
                     ? (error.response?.statusCode != null
-                        ? '服务器返回 HTTP \\${error.response!.statusCode}'
-                        : '订阅下载网络失败（\\${error.type.name}）')
+                        ? '服务器返回 HTTP ${error.response!.statusCode}'
+                        : '订阅下载网络失败（${error.type.name}）')
                     : error.toString().replaceFirst('Exception: ', '');
                 state = ShanhaiAccountState(
                   hasStoredAuth: true,
                   account: account,
-                  subscriptionImportStatus: '订阅导入失败：\\${reason.isEmpty ? '未知原因' : reason}',
+                  subscriptionImportStatus: '订阅导入失败：${reason.isEmpty ? '未知原因' : reason}',
                 );
               }"""
           service, catch_count = re.subn(catch_pattern, lambda _: catch_replacement, service, count=1)
