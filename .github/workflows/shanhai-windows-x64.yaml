@@ -468,7 +468,7 @@ jobs:
             ; User data is intentionally retained.
           SectionEnd
           NSIS
-          makensis /V2 installer.nsi
+          makensis installer.nsi
           test -s "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe"
           powershell -NoProfile -Command '$files = @("dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip", "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe"); $lines = foreach ($f in $files) { $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $f)" }; $lines | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
