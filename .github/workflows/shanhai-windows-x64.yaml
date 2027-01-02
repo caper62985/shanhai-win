@@ -184,7 +184,7 @@ jobs:
 
           path = Path("pubspec.yaml")
           data = yaml.safe_load(path.read_text())
-          data["version"] = "1.2.2+2027010215"
+          data["version"] = "1.2.3+2027010202"
           dependencies = data.setdefault("dependencies", {})
           dependencies["flutter_secure_storage"] = "^11.2.0"
           flutter = data.setdefault("flutter", {})
@@ -440,24 +440,27 @@ jobs:
         run: |
           set -euo pipefail
           flutter config --enable-windows-desktop
-          flutter build windows --release --build-name 1.2.2 --build-number 2027010215 --verbose
+          flutter build windows --release --build-name 1.2.3 --build-number 2027010202 --verbose
           mkdir -p dist
           cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.2.2-build-2027010215.zip" -Force'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.2.3-build-2027010202.zip" -Force'
           cat > installer.nsi <<'NSIS'
           !include "MUI2.nsh"
           !include "FileFunc.nsh"
           Var InstallerParameters
           Var UpdateFrom
           Name "云际 YUNJIWAY"
-          OutFile "dist/YUNJI-724120-Windows-x64-1.2.2-build-2027010215-Setup.exe"
+          OutFile "dist/YUNJI-724120-Windows-x64-1.2.3-build-2027010202-Setup.exe"
           InstallDir "$LOCALAPPDATA\Programs\Yunji"
           RequestExecutionLevel user
           ShowInstDetails nevershow
           !define MUI_ABORTWARNING
           !insertmacro MUI_PAGE_INSTFILES
+          !define MUI_FINISHPAGE_RUN "$INSTDIR\\yunji.exe"
+          !define MUI_FINISHPAGE_RUN_TEXT "安装完成后立即启动云际"
+          !insertmacro MUI_PAGE_FINISH
           !insertmacro MUI_LANGUAGE "SimpChinese"
           Function .onInit
             ${GetParameters} $InstallerParameters
@@ -486,8 +489,8 @@ jobs:
           SectionEnd
           NSIS
           makensis installer.nsi
-          test -s "dist/YUNJI-724120-Windows-x64-1.2.2-build-2027010215-Setup.exe"
-          powershell -NoProfile -Command '$files = @("dist/YUNJI-724120-Windows-x64-1.2.2-build-2027010215.zip", "dist/YUNJI-724120-Windows-x64-1.2.2-build-2027010215-Setup.exe"); $lines = foreach ($f in $files) { $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $f)" }; $lines | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
+          test -s "dist/YUNJI-724120-Windows-x64-1.2.3-build-2027010202-Setup.exe"
+          powershell -NoProfile -Command '$files = @("dist/YUNJI-724120-Windows-x64-1.2.3-build-2027010202.zip", "dist/YUNJI-724120-Windows-x64-1.2.3-build-2027010202-Setup.exe"); $lines = foreach ($f in $files) { $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $f)" }; $lines | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -496,9 +499,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.2.2"
-          zip="app/dist/YUNJI-724120-Windows-x64-1.2.2-build-2027010215.zip"
-          installer="app/dist/YUNJI-724120-Windows-x64-1.2.2-build-2027010215-Setup.exe"
+          tag="v1.2.3"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.2.3-build-2027010202.zip"
+          installer="app/dist/YUNJI-724120-Windows-x64-1.2.3-build-2027010202-Setup.exe"
           test -s "$zip"
           test -s "$installer"
           test -s app/dist/SHA256SUMS.txt
@@ -509,16 +512,16 @@ jobs:
           fi
           gh release create "$tag" "$installer" "$zip" app/dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "云际 Windows 1.2.2" \
+            --title "云际 Windows 1.2.3" \
             --notes "云际 Windows x64 安装版（Setup.exe）支持覆盖安装并保留 data 用户数据目录；另附 ZIP 便携版。首次启动可能需要 Windows 防火墙或网络权限确认。"
 
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
-          name: YUNJI-724120-Windows-x64-1.2.2-build-2027010215
+          name: YUNJI-724120-Windows-x64-1.2.3-build-2027010202
           path: |
-            app/dist/YUNJI-724120-Windows-x64-1.2.2-build-2027010215-Setup.exe
-            app/dist/YUNJI-724120-Windows-x64-1.2.2-build-2027010215.zip
+            app/dist/YUNJI-724120-Windows-x64-1.2.3-build-2027010202-Setup.exe
+            app/dist/YUNJI-724120-Windows-x64-1.2.3-build-2027010202.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
