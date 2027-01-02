@@ -343,10 +343,10 @@ jobs:
           rules_path = Path("lib/views/shanhai/shanhai_rules.dart")
           rules = rules_path.read_text(encoding="utf-8")
           old_paid = """    final profile = ref.watch(currentProfileProvider);
-    final paid = _isPaid(profile);"""
+              final paid = _isPaid(profile);"""
           new_paid = """    final profile = ref.watch(currentProfileProvider);
-    final account = ref.watch(shanhaiAccountProvider).account;
-    final paid = _isPaid(profile, account);"""
+              final account = ref.watch(shanhaiAccountProvider).account;
+              final paid = _isPaid(profile, account);"""
           if old_paid not in rules:
               raise SystemExit("Could not locate rules-page membership check")
           rules_path.write_text(rules.replace(old_paid, new_paid, 1), encoding="utf-8")
@@ -360,7 +360,7 @@ jobs:
           # The current account screen uses Scaffold.title rather than a Text heading.
           # Avoid failing the entire build when upstream changes this optional widget.
           old_padding = "padding: const EdgeInsets.all(20),"
-          new_padding = "padding: EdgeInsets.fromLTRB(24, Platform.isWindows ? 32 : 20, 24, 20),"
+          new_padding = "padding: const EdgeInsets.fromLTRB(24, 32, 24, 20),"
           if old_padding not in login:
               raise SystemExit("Could not locate login page content padding")
           login = login.replace(old_padding, new_padding, 1)
