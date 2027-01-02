@@ -310,8 +310,15 @@ jobs:
           import_match = re.search(import_pattern, service)
           if not import_match:
               raise SystemExit("Could not locate subscription import call (source layout changed)")
-          old_import = "      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n        link,"
-          new_import = "      final subscriptionUri = Uri.parse(link);\\n      final importLink = subscriptionUri.replace(queryParameters: {\\n        ...subscriptionUri.queryParameters, 'flag': 'meta',\\n      }).toString();\\n      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n        importLink,"
+          old_import = """      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
+        link,"""
+          new_import = """      final subscriptionUri = Uri.parse(link);
+      final importLink = subscriptionUri.replace(queryParameters: {
+        ...subscriptionUri.queryParameters, 'flag': 'meta',
+      }).toString();
+      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
+        importLink,"""
+
           if old_import not in service:
               raise SystemExit("Could not locate subscription import call (source layout changed)")
           service = service.replace(old_import, new_import, 1)
