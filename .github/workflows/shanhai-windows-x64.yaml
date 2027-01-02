@@ -34,8 +34,8 @@ jobs:
           git config --global url."https://github.com/".insteadOf "git@github.com:"
           git clone https://github.com/caper62985/shanhai-apk.git app
           cd app
-          git fetch --depth 1 origin b1d54e8c84eab5f7e9ab05f5d781e4cdd16780b1
-          git checkout b1d54e8c84eab5f7e9ab05f5d781e4cdd16780b1
+          git fetch --depth 1 origin 2884d0e757a941920c91904a2601f452163270c3
+          git checkout 2884d0e757a941920c91904a2601f452163270c3
           git submodule update --init --recursive
           echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
@@ -169,7 +169,7 @@ jobs:
 
           path = Path("pubspec.yaml")
           data = yaml.safe_load(path.read_text())
-          data["version"] = "1.0.12+2027010204"
+          data["version"] = "1.0.13+2027010205"
           dependencies = data.setdefault("dependencies", {})
           dependencies["flutter_secure_storage"] = "^11.2.0"
           flutter = data.setdefault("flutter", {})
@@ -308,13 +308,13 @@ jobs:
         run: |
           set -euo pipefail
           flutter config --enable-windows-desktop
-          flutter build windows --release --build-name 1.0.12 --build-number 2027010204 --verbose
+          flutter build windows --release --build-name 1.0.13 --build-number 2027010205 --verbose
           mkdir -p dist
           cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.12-build-2027010204.zip" -Force'
-          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.12-build-2027010204.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.13-build-2027010205.zip" -Force'
+          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.13-build-2027010205.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -323,8 +323,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.0.12"
-          zip="app/dist/YUNJI-724120-Windows-x64-1.0.12-build-2027010204.zip"
+          tag="v1.0.13"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.0.13-build-2027010205.zip"
           test -s "$zip"
           test -s app/dist/SHA256SUMS.txt
           grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
@@ -334,15 +334,15 @@ jobs:
           fi
           gh release create "$tag" "$zip" app/dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "云际 Windows 1.0.12" \
+            --title "云际 Windows 1.0.13" \
             --notes "云际 Windows x64 免安装便携版。解压后运行 yunji.exe。首次启动可能需要 Windows 防火墙或网络权限确认。"
 
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
-          name: YUNJI-724120-Windows-x64-1.0.12-build-2027010204
+          name: YUNJI-724120-Windows-x64-1.0.13-build-2027010205
           path: |
-            app/dist/YUNJI-724120-Windows-x64-1.0.12-build-2027010204.zip
+            app/dist/YUNJI-724120-Windows-x64-1.0.13-build-2027010205.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
