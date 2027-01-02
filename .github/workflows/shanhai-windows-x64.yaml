@@ -287,35 +287,7 @@ jobs:
           if "const shanhaiPanelApiBaseUrl = 'https://panel.724120.xyz/api/v1/';" not in service:
               raise SystemExit("Windows account API must use https://panel.724120.xyz/api/v1/")
 
-          direct_socket = """      } on SocketException {
-                response = await _retryThroughRunningProxy(
-                  method,
-                  url,
-                  data: data,
-                  headers: headers,
-                );
-              }
-            } else {"""
-          direct_with_fallback = """      } on SocketException {
-                response = await _retryThroughRunningProxy(
-                  method,
-                  url,
-                  data: data,
-                  headers: headers,
-                );
-              } catch (error) {
-                // TLS handshake failures happen before the server receives HTTP.
-                response = await _retryThroughRunningProxy(
-                  method,
-                  url,
-                  data: data,
-                  headers: headers,
-                );
-              }
-            } else {"""
-          if direct_socket not in service:
-              raise SystemExit("Could not locate Windows direct-first login transport")
-          service = service.replace(direct_socket, direct_with_fallback, 1)
+          # The shared account service already retries DioException (including TLS) and SocketException through the running proxy.
 
           old_login_error = """      final reason = error.message?.trim();
                 throw ShanhaiAccountException(
