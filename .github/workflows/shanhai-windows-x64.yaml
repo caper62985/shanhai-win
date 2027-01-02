@@ -170,9 +170,9 @@ jobs:
 
           path = Path("pubspec.yaml")
           data = yaml.safe_load(path.read_text())
-          data["version"] = "1.2.0+2027010213"
+          data["version"] = "1.2.1+2027010214"
           dependencies = data.setdefault("dependencies", {})
-          dependencies["flutter_secure_storage"] = "^11.2.0"
+          dependencies["flutter_secure_storage"] = "^11.2.1"
           flutter = data.setdefault("flutter", {})
           assets = flutter.setdefault("assets", [])
           if "assets/yunji-brand.jpg" not in assets:
@@ -310,10 +310,13 @@ jobs:
           import_match = re.search(import_pattern, service)
           if not import_match:
               raise SystemExit("Could not locate subscription import call (source layout changed)")
+          service = service.replace(
+              "      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n        link,",
+              "      final subscriptionUri = Uri.parse(link);\\n      final importLink = subscriptionUri.replace(queryParameters: {\\n        ...subscriptionUri.queryParameters, 'flag': 'meta',\\n      }).toString();\\n      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n        importLink,", 1)
           activation = """
                 // Activate the profile whose subscription content was just downloaded.
                 final importedProfile = ref.read(profilesProvider).where(
-                  (profile) => profile.url == link,
+                  (profile) => profile.url == importLink,
                 ).firstOrNull;
                 if (importedProfile == null) {
                   throw StateError('订阅下载完成，但没有生成本机配置。');
@@ -426,13 +429,13 @@ jobs:
         run: |
           set -euo pipefail
           flutter config --enable-windows-desktop
-          flutter build windows --release --build-name 1.2.0 --build-number 2027010213 --verbose
+          flutter build windows --release --build-name 1.2.1 --build-number 2027010214 --verbose
           mkdir -p dist
           cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.2.0-build-2027010213.zip" -Force'
-          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.2.0-build-2027010213.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip" -Force'
+          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -441,8 +444,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.2.0"
-          zip="app/dist/YUNJI-724120-Windows-x64-1.2.0-build-2027010213.zip"
+          tag="v1.2.1"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip"
           test -s "$zip"
           test -s app/dist/SHA256SUMS.txt
           grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
@@ -452,15 +455,15 @@ jobs:
           fi
           gh release create "$tag" "$zip" app/dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "云际 Windows 1.2.0" \
+            --title "云际 Windows 1.2.1" \
             --notes "云际 Windows x64 免安装便携版。解压后运行 yunji.exe。首次启动可能需要 Windows 防火墙或网络权限确认。"
 
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
-          name: YUNJI-724120-Windows-x64-1.2.0-build-2027010213
+          name: YUNJI-724120-Windows-x64-1.2.1-build-2027010214
           path: |
-            app/dist/YUNJI-724120-Windows-x64-1.2.0-build-2027010213.zip
+            app/dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
