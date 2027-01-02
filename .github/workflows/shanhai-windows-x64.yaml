@@ -324,7 +324,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="v1.0.9"
-          zip="app/dist/YUNJI-724120-Windows-x64-1.0.8-build-2027010113.zip"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.0.9-build-2027010201.zip"
           test -s "$zip"
           test -s app/dist/SHA256SUMS.txt
           grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
@@ -340,9 +340,9 @@ jobs:
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
-          name: YUNJI-724120-Windows-x64-1.0.7-build-2027010108
+          name: YUNJI-724120-Windows-x64-1.0.9-build-2027010201
           path: |
-            app/dist/YUNJI-724120-Windows-x64-1.0.8-build-2027010113.zip
+            app/dist/YUNJI-724120-Windows-x64-1.0.9-build-2027010201.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
