@@ -282,6 +282,7 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           from pathlib import Path
+          import re
 
           service_path = Path("lib/services/shanhai_account.dart")
           service = service_path.read_text(encoding="utf-8")
