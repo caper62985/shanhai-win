@@ -48,6 +48,20 @@ jobs:
           $nasm.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           & $nasm.FullName --version
 
+      - name: Install NSIS for Windows Setup.exe
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          $makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
+          if (-not $makensis) {
+            $candidate = Get-ChildItem "C:\\Program Files (x86)", "C:\\Program Files" -Filter makensis.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $candidate) { throw "NSIS makensis.exe was not found after installation." }
+            $candidate.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            & $candidate.FullName /VERSION
+          } else {
+            & $makensis.Source /VERSION
+          }
+
       - name: Apply Shanhai Flutter overlay
         shell: bash
         run: |
@@ -306,52 +320,32 @@ jobs:
               raise SystemExit("Could not locate raw Windows login transport error")
           service = service.replace(old_login_error, new_login_error, 1)
 
-          import_pattern = r"(      await ref\.read\(profilesActionProvider\.notifier\)\.importProfileFromLinkSilently\(\s*link,\s*label: account\.subscriptionLabel,\s*\);)"
-          import_match = re.search(import_pattern, service)
-          if not import_match:
-              raise SystemExit("Could not locate subscription import call (source layout changed)")
-          old_import = """      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
-        link,"""
-          new_import = """      final subscriptionUri = Uri.parse(link);
-      final importLink = subscriptionUri.replace(queryParameters: {
-        ...subscriptionUri.queryParameters, 'flag': 'meta',
-      }).toString();
-      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
-        importLink,"""
-
-          if old_import not in service:
-              raise SystemExit("Could not locate subscription import call (source layout changed)")
-          service = service.replace(old_import, new_import, 1)
-          if "final importLink = subscriptionUri.replace" not in service:
-              raise SystemExit("Could not apply the meta subscription URL patch")
-          activation = """
-                // Activate the profile whose subscription content was just downloaded.
-                final importedProfile = ref.read(profilesProvider).where(
-                  (profile) => profile.url == importLink,
-                ).firstOrNull;
-                if (importedProfile == null) {
-                  throw StateError('订阅下载完成，但没有生成本机配置。');
-                }
-                ref.read(currentProfileIdProvider.notifier).value = importedProfile.id;
-          """
-          service = service[:import_match.end()] + activation + service[import_match.end():]
-
-          catch_pattern = r"    \} catch \(_\) \{\s*state = ShanhaiAccountState\(\s*hasStoredAuth: true,\s*account: account,\s*subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',\s*\);\s*\}"
-          catch_replacement = """    } catch (error) {
-                final reason = error is DioException
-                    ? (error.response?.statusCode != null
-                        ? '服务器返回 HTTP ${error.response!.statusCode}'
-                        : '订阅下载网络失败（${error.type.name}）')
-                    : error.toString().replaceFirst('Exception: ', '');
-                state = ShanhaiAccountState(
-                  hasStoredAuth: true,
-                  account: account,
-                  subscriptionImportStatus: '订阅导入失败：${reason.isEmpty ? '未知原因' : reason}',
-                );
-              }"""
-          service, catch_count = re.subn(catch_pattern, lambda _: catch_replacement, service, count=1)
-          if catch_count != 1:
-              raise SystemExit("Could not locate subscription import error handler")
+          import_pattern = re.compile(
+              r"(?m)^(?P<indent>[ \\t]*)await ref\\.read\\(profilesActionProvider\\.notifier\\)\\.importProfileFromLinkSilently\\(\\s*link,\\s*label: account\\.subscriptionLabel,\\s*\\);"
+          )
+          def replace_subscription_import(match):
+              indent = match.group("indent")
+              return (
+                  f"{indent}final subscriptionUri = Uri.parse(link);\\n"
+                  f"{indent}final importLink = subscriptionUri.replace(queryParameters: {{\\n"
+                  f"{indent}  ...subscriptionUri.queryParameters, 'flag': 'meta',\\n"
+                  f"{indent}}}).toString();\\n"
+                  f"{indent}await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n"
+                  f"{indent}  importLink,\\n"
+                  f"{indent}  label: account.subscriptionLabel,\\n"
+                  f"{indent});\\n"
+                  f"{indent}// Activate the profile whose subscription content was just downloaded.\\n"
+                  f"{indent}final importedProfile = ref.read(profilesProvider).where(\\n"
+                  f"{indent}  (profile) => profile.url == importLink,\\n"
+                  f"{indent}).firstOrNull;\\n"
+                  f"{indent}if (importedProfile == null) {{\\n"
+                  f"{indent}  throw StateError('订阅下载完成，但没有生成本机配置。');\\n"
+                  f"{indent}}}\\n"
+                  f"{indent}ref.read(currentProfileIdProvider.notifier).value = importedProfile.id;"
+              )
+          service, import_count = import_pattern.subn(replace_subscription_import, service, count=1)
+          if import_count != 1 or "final importLink = subscriptionUri.replace" not in service:
+              raise SystemExit("Could not safely patch the subscription import call")
           service_path.write_text(service, encoding="utf-8")
 
           rules_path = Path("lib/views/shanhai/shanhai_rules.dart")
@@ -475,7 +469,7 @@ jobs:
           SectionEnd
           NSIS
           makensis /V2 installer.nsi
-          if ($LASTEXITCODE -ne 0) { throw "NSIS installer build failed" }
+          test -s "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe"
           powershell -NoProfile -Command '$files = @("dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip", "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe"); $lines = foreach ($f in $files) { $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $f)" }; $lines | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
