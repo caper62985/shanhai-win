@@ -169,7 +169,7 @@ jobs:
 
           path = Path("pubspec.yaml")
           data = yaml.safe_load(path.read_text())
-          data["version"] = "1.0.20+2027010212"
+          data["version"] = "1.2.0+2027010213"
           dependencies = data.setdefault("dependencies", {})
           dependencies["flutter_secure_storage"] = "^11.2.0"
           flutter = data.setdefault("flutter", {})
@@ -274,6 +274,166 @@ jobs:
           print("Applied macOS-matching Yunji UI, login fallback, About, tray and Windows shell branding.")
           PY
 
+      - name: Fix Windows account subscription activation, rule access and login layout
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+
+          service_path = Path("lib/services/shanhai_account.dart")
+          service = service_path.read_text(encoding="utf-8")
+          if "const shanhaiPanelApiBaseUrl = 'https://panel.724120.xyz/api/v1/';" not in service:
+              raise SystemExit("Windows account API must use https://panel.724120.xyz/api/v1/")
+
+          direct_socket = """      } on SocketException {
+                  response = await _retryThroughRunningProxy(
+                    method,
+                    url,
+                    data: data,
+                    headers: headers,
+                  );
+                }
+              } else {"""
+          direct_with_fallback = """      } on SocketException {
+                  response = await _retryThroughRunningProxy(
+                    method,
+                    url,
+                    data: data,
+                    headers: headers,
+                  );
+                } catch (error) {
+                  // TLS handshake and other transport failures can occur before
+                  // the panel receives a request. Retry through the active proxy.
+                  response = await _retryThroughRunningProxy(
+                    method,
+                    url,
+                    data: data,
+                    headers: headers,
+                  );
+                }
+              } else {"""
+          if direct_socket not in service:
+              raise SystemExit("Could not locate Windows direct-first login transport")
+          service = service.replace(direct_socket, direct_with_fallback, 1)
+
+          old_login_error = """      final reason = error.message?.trim();
+                throw ShanhaiAccountException(
+                  reason == null || reason.isEmpty
+                      ? '登录请求失败（${error.type.name}），请检查网络后重试。'
+                      : '登录请求失败：$reason',
+                );"""
+          new_login_error = """      final status = error.response?.statusCode;
+                final reason = status == null
+                    ? '网络连接失败（${error.type.name}）'
+                    : '服务器返回 HTTP $status';
+                throw ShanhaiAccountException('登录请求失败：$reason，请检查网络后重试。');"""
+          if old_login_error not in service:
+              raise SystemExit("Could not locate raw Windows login transport error")
+          service = service.replace(old_login_error, new_login_error, 1)
+
+          old_import = """      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
+                link,
+                label: account.subscriptionLabel,
+              );
+              state = ShanhaiAccountState("""
+          new_import = """      // Download and import the subscription returned by getSubscribe.
+              await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
+                link,
+                label: account.subscriptionLabel,
+              );
+              // Select the imported profile so the node page and rules page use
+              // the downloaded subscription instead of an older empty profile.
+              final importedProfile = ref.read(profilesProvider).where(
+                (profile) => profile.type == ProfileType.url && profile.url == link,
+              ).firstOrNull;
+              if (importedProfile == null) {
+                throw StateError('订阅下载完成，但没有生成本机配置。');
+              }
+              ref.read(currentProfileIdProvider.notifier).value = importedProfile.id;
+              state = ShanhaiAccountState("""
+          if old_import not in service:
+              raise SystemExit("Could not locate subscription import call")
+          service = service.replace(old_import, new_import, 1)
+
+          old_catch = """    } catch (_) {
+                state = ShanhaiAccountState(
+                  hasStoredAuth: true,
+                  account: account,
+                  subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',
+                );
+              }"""
+          new_catch = """    } catch (error) {
+                final reason = error is DioException
+                    ? (error.response?.statusCode != null
+                        ? '服务器返回 HTTP ${error.response!.statusCode}'
+                        : '订阅下载网络失败（${error.type.name}）')
+                    : error.toString().replaceFirst('Exception: ', '');
+                state = ShanhaiAccountState(
+                  hasStoredAuth: true,
+                  account: account,
+                  subscriptionImportStatus: '订阅导入失败：${reason.isEmpty ? '未知原因' : reason}',
+                );
+              }"""
+          if old_catch not in service:
+              raise SystemExit("Could not locate subscription import error handler")
+          service = service.replace(old_catch, new_catch, 1)
+          service_path.write_text(service, encoding="utf-8")
+
+          rules_path = Path("lib/views/shanhai/shanhai_rules.dart")
+          rules = rules_path.read_text(encoding="utf-8")
+          old_paid = """    final profile = ref.watch(currentProfileProvider);
+                final paid = _isPaid(profile);"""
+          new_paid = """    final profile = ref.watch(currentProfileProvider);
+                final account = ref.watch(shanhaiAccountProvider).account;
+                final paid = _isPaid(profile, account);"""
+          if old_paid not in rules:
+              raise SystemExit("Could not locate rules-page membership check")
+          rules_path.write_text(rules.replace(old_paid, new_paid, 1), encoding="utf-8")
+
+          login_path = Path("lib/views/shanhai.dart")
+          login = login_path.read_text(encoding="utf-8")
+          login = login.replace("'世界在指尖'", "'云外有界，连接无界。'")
+          login = login.replace("'山海在指尖'", "'云外有界，连接无界。'")
+          old_heading = "const Text('云际会员与套餐', style: TextStyle(fontSize: 22)),"
+          new_heading = "const Text('云际会员与套餐', maxLines: 2, softWrap: true, style: TextStyle(fontSize: 22, height: 1.2)),"
+          if old_heading not in login:
+              raise SystemExit("Could not locate Windows login page heading")
+          login = login.replace(old_heading, new_heading, 1)
+          old_padding = "padding: const EdgeInsets.all(20),"
+          new_padding = "padding: EdgeInsets.fromLTRB(24, Platform.isWindows ? 32 : 20, 24, 20),"
+          if old_padding not in login:
+              raise SystemExit("Could not locate login page content padding")
+          login = login.replace(old_padding, new_padding, 1)
+          if "云外有界，连接无界。" not in login:
+              raise SystemExit("Yunji slogan was not applied")
+          login_path.write_text(login, encoding="utf-8")
+
+          # Remove obsolete, unreferenced legacy brand images from this Windows build.
+          for name in ("shanhai-brand-logo.jpg", "yunji-final-logo.webp",
+                       "yunji-logo-724120.png", "yunji-logo.svg"):
+              candidate = Path("assets/images") / name
+              if candidate.exists():
+                  references = []
+                  for root in (Path("lib"), Path("windows"), Path("assets/arb")):
+                      if root.exists():
+                          for file in root.rglob("*"):
+                              if file.is_file() and file.suffix.lower() in {".dart", ".yaml", ".yml", ".json", ".arb", ".xml", ".cpp", ".h"}:
+                                  try:
+                                      if name in file.read_text(encoding="utf-8", errors="ignore"):
+                                          references.append(str(file))
+                                  except OSError:
+                                      pass
+                  if references:
+                      print(f"Keeping referenced legacy asset {name}: {references[:3]}")
+                  else:
+                      candidate.unlink()
+                      print(f"Removed obsolete legacy asset {name}")
+
+          print("Windows login, subscription activation, rule membership and slogan fixes applied.")
+          PY
+
       - name: Install Go toolchain for Tailscale
         uses: actions/setup-go@v6
         with:
@@ -308,13 +468,13 @@ jobs:
         run: |
           set -euo pipefail
           flutter config --enable-windows-desktop
-          flutter build windows --release --build-name 1.0.20 --build-number 2027010212 --verbose
+          flutter build windows --release --build-name 1.2.0 --build-number 2027010213 --verbose
           mkdir -p dist
           cp -R build/windows/x64/runner/Release dist/YUNJI-Windows-x64
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
-          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.0.20-build-2027010212.zip" -Force'
-          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.0.20-build-2027010212.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
+          powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.2.0-build-2027010213.zip" -Force'
+          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.2.0-build-2027010213.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -323,8 +483,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.0.20"
-          zip="app/dist/YUNJI-724120-Windows-x64-1.0.20-build-2027010212.zip"
+          tag="v1.2.0"
+          zip="app/dist/YUNJI-724120-Windows-x64-1.2.0-build-2027010213.zip"
           test -s "$zip"
           test -s app/dist/SHA256SUMS.txt
           grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
@@ -334,15 +494,15 @@ jobs:
           fi
           gh release create "$tag" "$zip" app/dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
-            --title "云际 Windows 1.0.20" \
+            --title "云际 Windows 1.2.0" \
             --notes "云际 Windows x64 免安装便携版。解压后运行 yunji.exe。首次启动可能需要 Windows 防火墙或网络权限确认。"
 
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
-          name: YUNJI-724120-Windows-x64-1.0.20-build-2027010212
+          name: YUNJI-724120-Windows-x64-1.2.0-build-2027010213
           path: |
-            app/dist/YUNJI-724120-Windows-x64-1.0.20-build-2027010212.zip
+            app/dist/YUNJI-724120-Windows-x64-1.2.0-build-2027010213.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
