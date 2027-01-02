@@ -186,7 +186,7 @@ jobs:
           data = yaml.safe_load(path.read_text())
           data["version"] = "1.2.1+2027010214"
           dependencies = data.setdefault("dependencies", {})
-          dependencies["flutter_secure_storage"] = "^11.2.1"
+          dependencies["flutter_secure_storage"] = "^11.2.0"
           flutter = data.setdefault("flutter", {})
           assets = flutter.setdefault("assets", [])
           if "assets/yunji-brand.jpg" not in assets:
