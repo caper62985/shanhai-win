@@ -58,6 +58,7 @@ jobs:
           # Add Windows MSVC while retaining Android/Linux targets used by shared sources.
           python - <<'PY'
           from pathlib import Path
+          import re
           path = Path("app/plugins/native/rust/rust-toolchain.toml")
           if not path.is_file():
               raise SystemExit(f"Missing native Rust toolchain file: {path}")
