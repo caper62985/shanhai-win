@@ -311,8 +311,10 @@ jobs:
           if not import_match:
               raise SystemExit("Could not locate subscription import call (source layout changed)")
           service = service.replace(
-              "      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n        link,",
-              "      final subscriptionUri = Uri.parse(link);\\n      final importLink = subscriptionUri.replace(queryParameters: {\\n        ...subscriptionUri.queryParameters, 'flag': 'meta',\\n      }).toString();\\n      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n        importLink,", 1)
+              "      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\n        link,",
+          if "final importLink = subscriptionUri.replace" not in service:
+              raise SystemExit("Could not apply the meta subscription URL patch")
+              "      final subscriptionUri = Uri.parse(link);\n      final importLink = subscriptionUri.replace(queryParameters: {\n        ...subscriptionUri.queryParameters, 'flag': 'meta',\n      }).toString();\n      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\n        importLink,", 1)
           activation = """
                 // Activate the profile whose subscription content was just downloaded.
                 final importedProfile = ref.read(profilesProvider).where(
