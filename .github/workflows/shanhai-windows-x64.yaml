@@ -101,15 +101,15 @@ jobs:
               print("No showDisclaimer method found in this upstream revision; continuing without blocking the build.")
           PY
           mkdir -p app/assets/images
-          test -s app/assets/images/yunji-logo.svg
+          test -s app/assets/images/未来地球轨道徽标展演.png
           npm install --prefix "$RUNNER_TEMP/yunji-brand-tools" sharp --no-audit --no-fund
           NODE_PATH="$RUNNER_TEMP/yunji-brand-tools/node_modules" node - <<'JS'
           const sharp = require("sharp");
           (async () => {
-            const svg = "app/assets/images/yunji-logo.svg";
-            await sharp(svg).resize(1024, 1024, { fit: "contain" }).png()
+            const approved = "app/assets/images/未来地球轨道徽标展演.png";
+            await sharp(approved).resize(1024, 1024, { fit: "contain" }).png()
               .toFile("app/assets/images/yunji-brand.png");
-            await sharp(svg).resize(1024, 1024, { fit: "contain" })
+            await sharp(approved).resize(1024, 1024, { fit: "contain" })
               .flatten({ background: "#1C1E1C" }).jpeg({ quality: 96 })
               .toFile("app/assets/images/yunji-brand.jpg");
           })().catch(error => { console.error(error); process.exit(1); });
@@ -136,15 +136,19 @@ jobs:
           import re
           import yaml
 
-          brand = Path("assets/images/yunji-brand.jpg")
+          brand = Path("assets/images/未来地球轨道徽标展演.png")
           if not brand.is_file():
-              raise SystemExit("Yunji brand artwork is missing")
-          with Image.open(brand).convert("RGB") as source:
-              square = ImageOps.fit(source, (1024, 1024), method=Image.Resampling.LANCZOS)
+              raise SystemExit("The approved Yunji logo PNG is missing")
+          with Image.open(brand).convert("RGBA") as source:
+              contained = ImageOps.contain(source, (1024, 1024), method=Image.Resampling.LANCZOS)
+              square = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+              square.alpha_composite(contained, ((1024 - contained.width) // 2, (1024 - contained.height) // 2))
               square.save("assets/images/icon.png", format="PNG")
+              square.save("assets/images/icon.ico", format="ICO",
+                          sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
               square.save("windows/runner/resources/app_icon.ico", format="ICO",
                           sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
-          print("Replaced upstream FlClash app/splash icon with Yunji artwork.")
+          print("Replaced Windows app/About icon from the approved Yunji PNG.")
 
           # Replace all four Windows tray status icons as well.
           tray = Path("assets/images/tray/windows")
