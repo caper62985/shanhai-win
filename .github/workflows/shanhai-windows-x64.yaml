@@ -439,7 +439,7 @@ jobs:
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
           powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip" -Force'
-          @'
+          cat > installer.nsi <<'NSIS'
           !include "MUI2.nsh"
           Name "云际 YUNJIWAY"
           OutFile "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe"
@@ -466,7 +466,7 @@ jobs:
             Delete "$INSTDIR\Uninstall.exe"
             ; User data is intentionally retained.
           SectionEnd
-          '@ | Set-Content -Encoding UTF8 installer.nsi
+          NSIS
           makensis /V2 installer.nsi
           if ($LASTEXITCODE -ne 0) { throw "NSIS installer build failed" }
           powershell -NoProfile -Command '$files = @("dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip", "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe"); $lines = foreach ($f in $files) { $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $f)" }; $lines | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
