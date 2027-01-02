@@ -310,11 +310,13 @@ jobs:
           import_match = re.search(import_pattern, service)
           if not import_match:
               raise SystemExit("Could not locate subscription import call (source layout changed)")
-          service = service.replace(
-              "      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\n        link,",
+          old_import = "      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n        link,"
+          new_import = "      final subscriptionUri = Uri.parse(link);\\n      final importLink = subscriptionUri.replace(queryParameters: {\\n        ...subscriptionUri.queryParameters, 'flag': 'meta',\\n      }).toString();\\n      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n        importLink,"
+          if old_import not in service:
+              raise SystemExit("Could not locate subscription import call (source layout changed)")
+          service = service.replace(old_import, new_import, 1)
           if "final importLink = subscriptionUri.replace" not in service:
               raise SystemExit("Could not apply the meta subscription URL patch")
-              "      final subscriptionUri = Uri.parse(link);\n      final importLink = subscriptionUri.replace(queryParameters: {\n        ...subscriptionUri.queryParameters, 'flag': 'meta',\n      }).toString();\n      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\n        importLink,", 1)
           activation = """
                 // Activate the profile whose subscription content was just downloaded.
                 final importedProfile = ref.read(profilesProvider).where(
@@ -437,7 +439,37 @@ jobs:
           test -s dist/YUNJI-Windows-x64/yunji.exe
           powershell -NoProfile -Command '$p = "dist/YUNJI-Windows-x64/yunji.exe"; $b = [IO.File]::ReadAllBytes($p); $o = [BitConverter]::ToInt32($b, 0x3c); $m = [BitConverter]::ToUInt16($b, $o + 4); if ($m -ne 0x8664) { throw ("Unexpected PE machine: 0x{0:X4}" -f $m) }; Write-Host "Verified Windows x64 PE executable."'
           powershell -NoProfile -Command 'Compress-Archive -Path "dist/YUNJI-Windows-x64/*" -DestinationPath "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip" -Force'
-          powershell -NoProfile -Command '$zip = "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip"; $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
+          @'
+          !include "MUI2.nsh"
+          Name "云际 YUNJIWAY"
+          OutFile "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe"
+          InstallDir "$LOCALAPPDATA\Programs\Yunji"
+          RequestExecutionLevel user
+          ShowInstDetails nevershow
+          !define MUI_ABORTWARNING
+          !insertmacro MUI_PAGE_INSTFILES
+          !insertmacro MUI_LANGUAGE "SimpChinese"
+          Section "Install"
+            SetOutPath "$INSTDIR"
+            File /r "dist\YUNJI-Windows-x64\*.*"
+            CreateDirectory "$SMPROGRAMS\云际"
+            CreateShortcut "$SMPROGRAMS\云际\云际.lnk" "$INSTDIR\yunji.exe"
+            CreateShortcut "$DESKTOP\云际.lnk" "$INSTDIR\yunji.exe"
+            ; Keep $INSTDIR\data intact on upgrades; it stores login and app data.
+            WriteUninstaller "$INSTDIR\Uninstall.exe"
+          SectionEnd
+          Section "Uninstall"
+            Delete "$SMPROGRAMS\云际\云际.lnk"
+            RMDir "$SMPROGRAMS\云际"
+            Delete "$DESKTOP\云际.lnk"
+            Delete "$INSTDIR\yunji.exe"
+            Delete "$INSTDIR\Uninstall.exe"
+            ; User data is intentionally retained.
+          SectionEnd
+          '@ | Set-Content -Encoding UTF8 installer.nsi
+          makensis /V2 installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "NSIS installer build failed" }
+          powershell -NoProfile -Command '$files = @("dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip", "dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe"); $lines = foreach ($f in $files) { $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(); "$hash  $(Split-Path -Leaf $f)" }; $lines | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"'
 
 
       - name: Verify and publish public Windows Release
@@ -448,23 +480,26 @@ jobs:
           set -euo pipefail
           tag="v1.2.1"
           zip="app/dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip"
+          installer="app/dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe"
           test -s "$zip"
+          test -s "$installer"
           test -s app/dist/SHA256SUMS.txt
-          grep -F "$(basename "$zip")" app/dist/SHA256SUMS.txt
+          grep -F "$(basename "$installer")" app/dist/SHA256SUMS.txt
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag already exists; refusing to overwrite a published version."
             exit 1
           fi
-          gh release create "$tag" "$zip" app/dist/SHA256SUMS.txt \
+          gh release create "$tag" "$installer" "$zip" app/dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
             --title "云际 Windows 1.2.1" \
-            --notes "云际 Windows x64 免安装便携版。解压后运行 yunji.exe。首次启动可能需要 Windows 防火墙或网络权限确认。"
+            --notes "云际 Windows x64 安装版（Setup.exe）支持覆盖安装并保留 data 用户数据目录；另附 ZIP 便携版。首次启动可能需要 Windows 防火墙或网络权限确认。"
 
       - name: Upload Windows x64 package
         uses: actions/upload-artifact@v4
         with:
           name: YUNJI-724120-Windows-x64-1.2.1-build-2027010214
           path: |
+            app/dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214-Setup.exe
             app/dist/YUNJI-724120-Windows-x64-1.2.1-build-2027010214.zip
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
