@@ -34,8 +34,8 @@ jobs:
           git config --global url."https://github.com/".insteadOf "git@github.com:"
           git clone https://github.com/caper62985/shanhai-apk.git app
           cd app
-          git fetch --depth 1 origin e3ec096874415e9066f88c7def3114a9f5cde9da
-          git checkout e3ec096874415e9066f88c7def3114a9f5cde9da
+          git fetch --depth 1 origin 816c61da651b527f8e2be0930132bd72c4a7eb3c
+          git checkout 816c61da651b527f8e2be0930132bd72c4a7eb3c
           git submodule update --init --recursive
           echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
