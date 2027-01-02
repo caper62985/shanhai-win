@@ -216,16 +216,12 @@ update_path.write_text(update, encoding="utf-8")
 print("Windows subscription, failover, node validation, branding and updater patches applied.")
 
 
-rules_path = Path("app/lib/views/shanhai/shanhai_rules.dart")
-rules = rules_path.read_text(encoding="utf-8")
-old_paid = """    final profile = ref.watch(currentProfileProvider);\n    final paid = _isPaid(profile);"""
-new_paid = """    final profile = ref.watch(currentProfileProvider);\n    final account = ref.watch(shanhaiAccountProvider).account;\n    final paid = _isPaid(profile, account);"""
-if old_paid not in rules:
-    raise SystemExit("Paid rules state anchor missing; refusing to publish")
-rules_path.write_text(rules.replace(old_paid, new_paid, 1), encoding="utf-8")
-
+# Windows glyphs and CJK fallback fonts for UI labels and desktop-related text.
 shared_path = Path("app/lib/views/shanhai/shanhai_shared.dart")
 shared = shared_path.read_text(encoding="utf-8")
-shared = shared.replace("fontFamilyFallback: const ['Twemoji', 'Segoe UI Emoji']", "fontFamilyFallback: const ['Segoe UI', 'Segoe UI Symbol', 'Segoe Fluent Icons', 'Microsoft YaHei UI', 'Twemoji', 'Segoe UI Emoji']")
+shared = shared.replace(
+    "fontFamilyFallback: const ['Twemoji', 'Segoe UI Emoji']",
+    "fontFamilyFallback: const ['Segoe UI', 'Segoe UI Symbol', 'Segoe Fluent Icons', 'Microsoft YaHei UI', 'Twemoji', 'Segoe UI Emoji']",
+)
 shared_path.write_text(shared, encoding="utf-8")
-print("Windows paid state, country selector, rule actions and font fallbacks repaired.")
+print("Windows font fallback patch applied.")
