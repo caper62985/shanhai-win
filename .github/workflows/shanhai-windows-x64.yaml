@@ -321,26 +321,26 @@ jobs:
           service = service.replace(old_login_error, new_login_error, 1)
 
           import_pattern = re.compile(
-              r"(?m)^(?P<indent>[ \\t]*)await ref\\.read\\(profilesActionProvider\\.notifier\\)\\.importProfileFromLinkSilently\\(\\s*link,\\s*label: account\\.subscriptionLabel,\\s*\\);"
+              r"(?m)^(?P<indent>[ \t]*)await ref\.read\(profilesActionProvider\.notifier\)\.importProfileFromLinkSilently\(\s*link,\s*label: account\.subscriptionLabel,\s*\);"
           )
           def replace_subscription_import(match):
               indent = match.group("indent")
               return (
-                  f"{indent}final subscriptionUri = Uri.parse(link);\\n"
-                  f"{indent}final importLink = subscriptionUri.replace(queryParameters: {{\\n"
-                  f"{indent}  ...subscriptionUri.queryParameters, 'flag': 'meta',\\n"
-                  f"{indent}}}).toString();\\n"
-                  f"{indent}await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\\n"
-                  f"{indent}  importLink,\\n"
-                  f"{indent}  label: account.subscriptionLabel,\\n"
-                  f"{indent});\\n"
-                  f"{indent}// Activate the profile whose subscription content was just downloaded.\\n"
-                  f"{indent}final importedProfile = ref.read(profilesProvider).where(\\n"
-                  f"{indent}  (profile) => profile.url == importLink,\\n"
-                  f"{indent}).firstOrNull;\\n"
-                  f"{indent}if (importedProfile == null) {{\\n"
-                  f"{indent}  throw StateError('订阅下载完成，但没有生成本机配置。');\\n"
-                  f"{indent}}}\\n"
+                  f"{indent}final subscriptionUri = Uri.parse(link);\n"
+                  f"{indent}final importLink = subscriptionUri.replace(queryParameters: {{\n"
+                  f"{indent}  ...subscriptionUri.queryParameters, 'flag': 'meta',\n"
+                  f"{indent}}}).toString();\n"
+                  f"{indent}await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(\n"
+                  f"{indent}  importLink,\n"
+                  f"{indent}  label: account.subscriptionLabel,\n"
+                  f"{indent});\n"
+                  f"{indent}// Activate the profile whose subscription content was just downloaded.\n"
+                  f"{indent}final importedProfile = ref.read(profilesProvider).where(\n"
+                  f"{indent}  (profile) => profile.url == importLink,\n"
+                  f"{indent}).firstOrNull;\n"
+                  f"{indent}if (importedProfile == null) {{\n"
+                  f"{indent}  throw StateError('订阅下载完成，但没有生成本机配置。');\n"
+                  f"{indent}}}\n"
                   f"{indent}ref.read(currentProfileIdProvider.notifier).value = importedProfile.id;"
               )
           service, import_count = import_pattern.subn(replace_subscription_import, service, count=1)
